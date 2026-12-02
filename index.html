@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>MIDI TAB Converter</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131e30;--panel2:#1a2940;--line:#2a3b55;--text:#edf3fb;--muted:#9aabc1;--accent:#72d6bd;--accent2:#9bb7ff;--danger:#ffb1a8}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1220,#101b2d 55%,#0b1220);color:var(--text);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+header{padding:26px 18px 18px;max-width:1100px;margin:auto}header .eyebrow{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.16em}h1{font-size:clamp(27px,5vw,42px);margin:7px 0 5px;letter-spacing:-.04em}header p{margin:0;color:var(--muted);font-size:14px}
+main{max-width:1100px;margin:auto;padding:0 16px 48px;display:grid;gap:15px}
+.card{background:rgba(19,30,48,.94);border:1px solid var(--line);border-radius:18px;padding:17px;box-shadow:0 12px 35px #0002}
+.card h2{font-size:16px;margin:0 0 13px}.upload{border:1.5px dashed #49617e;border-radius:14px;padding:23px 15px;text-align:center;background:#101b2b}
+.upload strong{display:block;font-size:15px;margin:6px 0}.upload small{color:var(--muted)}
+input[type=file]{display:none}.filebtn,.btn{border:0;border-radius:11px;padding:11px 15px;background:var(--accent);color:#092019;font-weight:800;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.btn:disabled{opacity:.4;cursor:not-allowed}
+.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label.field{display:grid;gap:7px;color:var(--muted);font-size:12px;font-weight:700}
+select{width:100%;background:#0e1929;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:14px;min-width:0}
+.fileinfo{color:var(--muted);font-size:13px;margin-top:12px;overflow-wrap:anywhere}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.status{font-size:13px;color:var(--muted);margin-top:12px;min-height:18px}.status.error{color:var(--danger)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:13px}
+.stat{background:#0e1929;border:1px solid var(--line);border-radius:12px;padding:11px}.stat b{display:block;font-size:20px}.stat span{font-size:11px;color:var(--muted)}
+.empty{padding:28px 12px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:13px;font-size:13px}
+.tabwrap{overflow-x:auto;background:#09111e;border:1px solid #26374e;border-radius:13px;padding:14px}
+.tabtitle{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}.tabtitle strong{font-size:14px}.tabtitle span{font-size:12px;color:var(--muted)}
+pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.65;color:#d8e5f4;margin:0;white-space:pre;min-width:max-content}.tab-block{break-inside:avoid;page-break-inside:avoid;margin:0 0 18px}.tab-block:last-child{margin-bottom:0}
+.note{font-size:12px;line-height:1.7;color:var(--muted);margin:12px 2px 0}
+footer{text-align:center;color:#71839b;font-size:11px;padding:0 15px 24px}
+@media(max-width:650px){header{padding-top:22px}.controls{grid-template-columns:1fr}.card{padding:14px}.stats{gap:6px}.stat{padding:9px}.stat b{font-size:17px}.actions .btn{flex:1}}
+.tab-block pre{white-space:pre}
+.tab-grid{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:2;min-width:max-content}
+.tab-row{display:flex;align-items:center;white-space:pre}
+.tab-string{display:inline-block;width:3ch;color:#9aabc1;flex:0 0 3ch}
+.tab-note{display:inline-block;width:4ch;text-align:center;border-radius:4px;cursor:pointer;color:#d8e5f4;flex:0 0 4ch}
+.tab-note:hover{background:#263b55;color:#fff;outline:1px solid #72d6bd}
+.tab-note.empty-note{color:#61738a;cursor:pointer}
+.tab-note.playing{background:#72d6bd;color:#071b17;box-shadow:0 0 0 2px #72d6bd}
+.tab-bar-sep{display:inline-block;width:1ch;color:#71839b;text-align:center;flex:0 0 1ch}
+.tab-measure{display:inline-block;border-left:1px solid #49617e;margin-left:2px;padding-left:4px}
+@media(max-width:650px){#editor .controls{grid-template-columns:1fr!important}}
+@media print{#playControls,#editor,#playheadStatus{display:none!important}.tab-note{color:#111!important;background:transparent!important;outline:0!important}body{background:#fff;color:#111}.no-print,header p,footer,.note{display:none!important}header{padding:0 0 12px}h1{color:#111;font-size:22px}.card{background:#fff;border:0;box-shadow:none;padding:0}.tabwrap{background:#fff;border:0;padding:0;overflow:visible}pre{color:#111;font-size:10px;white-space:pre;overflow:visible}.tab-block{break-inside:avoid;page-break-inside:avoid}.tabtitle span{color:#333}main{display:block;padding:0}.card h2{color:#111}}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">MUSIC TOOL / BETA 0.6</div>
+  <h1>MIDI TAB Converter</h1>
+  <p>MIDIファイルからギター・ベースのTAB譜を自動生成します。</p>
+</header>
+<main>
+  <section class="card no-print">
+    <h2>01 / MIDIファイル</h2>
+    <div class="upload">
+      <div style="font-size:28px">♫</div>
+      <strong>MIDIファイルを読み込む</strong>
+      <small>.mid / .midi に対応</small>
+      <div style="margin-top:14px"><label class="filebtn" for="midiFile">ファイルを選択</label></div>
+      <input id="midiFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi">
+    </div>
+    <div id="fileInfo" class="fileinfo">まだファイルが選択されていません。</div>
+    <div class="status" id="status" role="status">MIDIファイルを選択してください。</div>
+  </section>
+
+  <section class="card no-print">
+    <h2>02 / 変換設定</h2>
+    <div class="controls">
+      <label class="field">楽器
+        <select id="instrument"><option value="guitar">ギター（6弦）</option><option value="bass">ベース（4弦）</option></select>
+      </label>
+      <label class="field">MIDIトラック
+        <select id="track" disabled><option>ファイル読み込み後に選択</option></select>
+      </label>
+      <label class="field">最大フレット
+        <select id="maxFret"><option>12</option><option selected>18</option><option>22</option><option>24</option></select>
+      </label>
+    </div>
+    <div class="actions">
+      <button id="convert" class="btn" disabled>✦ TAB譜に変換</button>
+      <button id="print" class="btn secondary" disabled>PDF保存・印刷</button>
+    </div>
+    <p class="note">標準チューニングを使用します。ギター：E-A-D-G-B-E、ベース：E-A-D-G。PDF保存は印刷画面から「PDFとして保存」を選んでください。</p>
+  </section>
+
+  <section class="card">
+    <div class="tabtitle"><strong>03 / 変換されたTAB譜</strong><span id="tabMeta">変換結果がここに表示されます</span></div>
+    <div class="actions no-print" id="playControls">
+      <button id="play" class="btn secondary" disabled>▶ TABを演奏</button>
+      <button id="stop" class="btn secondary" disabled>■ 停止</button>
+    </div>
+    <div id="playheadStatus" class="note no-print" style="display:none">再生位置：—</div>
+    <div id="tabOutput" class="empty">MIDIを読み込み、「TAB譜に変換」を押してください。</div>
+    <div id="editor" class="no-print" style="display:none;margin-top:14px;padding:14px;background:#101b2b;border:1px solid var(--line);border-radius:13px">
+      <strong>手動編集</strong>
+      <p class="note" style="margin:5px 0 12px">音符を選び、同じ音程を保ったまま弦・フレットの位置を変更できます。</p>
+      <div class="controls" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <label class="field">発音タイミング<select id="editEvent"></select></label>
+        <label class="field">音符<select id="editNote"></select></label>
+        <label class="field">弦<select id="editString"></select></label>
+      </div>
+      <div class="actions">
+        <label class="field" style="min-width:120px">フレット<select id="editFret"></select></label>
+        <button id="applyEdit" class="btn">変更を適用</button>
+        <button id="resetEdit" class="btn secondary">自動配置に戻す</button>
+      </div>
+      <div class="status" id="editStatus"></div>
+    </div>
+    <div class="stats" id="stats" style="display:none">
+      <div class="stat"><b id="noteCount">0</b><span>音符数</span></div>
+      <div class="stat"><b id="barCount">0</b><span>小節目安</span></div>
+      <div class="stat"><b id="missCount">0</b><span>範囲外の音</span></div>
+    </div>
+    <p class="note">※自動変換は音程から演奏可能な弦・フレットを推定します。複雑なコードや速いフレーズでは、実際の演奏に合わせてTAB譜を調整してください。現バージョンではリズム記号・休符・スライド等の奏法記号は省略しています。</p>
+  </section>
+</main>
+<footer>MIDI TAB Converter · Browser-based prototype</footer>
+
+<script type="module">
+import { Midi } from "https://esm.sh/@tonejs/midi@2.0.28";
+
+const $ = id => document.getElementById(id);
+let midiData = null;
+let lastResult = null;
+let activeSetting = null;
+let audioContext = null;
+let playbackNodes = [];
+let playbackTimer = null;
+let playbackFrame = null;
+let playbackStartTime = 0;
+let playbackEndTime = 0;
+let playbackEventSchedule = [];
+let manualAssignments = new Map();
+
+function setStatus(message, error=false){
+  $("status").textContent = message;
+  $("status").className = "status" + (error ? " error" : "");
+}
+function trackLabel(track,index){
+  const name = track.name?.trim() || `トラック ${index+1}`;
+  const count = track.notes.length;
+  return `${index+1}. ${name}（${count}音）`;
+}
+$("midiFile").addEventListener("change", async e => {
+  const file = e.target.files?.[0];
+  if(!file) return;
+  setStatus("MIDIを解析しています…");
+  $("fileInfo").textContent = `${file.name} · ${(file.size/1024).toFixed(1)} KB`;
+  try{
+    const buffer = await file.arrayBuffer();
+    midiData = new Midi(buffer);
+    const trackSelect = $("track");
+    trackSelect.innerHTML = "";
+    midiData.tracks.forEach((track,index)=>{
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = trackLabel(track,index);
+      trackSelect.appendChild(option);
+    });
+    const nonEmpty = midiData.tracks.findIndex(t=>t.notes.length>0);
+    if(nonEmpty>=0) trackSelect.value=String(nonEmpty);
+    trackSelect.disabled = midiData.tracks.length===0;
+    $("convert").disabled = nonEmpty<0;
+    $("print").disabled = true;
+    $("tabOutput").className="empty";
+    $("tabOutput").textContent = "準備完了。「TAB譜に変換」を押してください。";
+    $("stats").style.display="none";
+    $("tabMeta").textContent="変換待ち";
+    const total = midiData.tracks.reduce((n,t)=>n+t.notes.length,0);
+    setStatus(`読み込み完了：${midiData.tracks.length}トラック / 合計${total}音`);
+  }catch(err){
+    midiData=null;
+    $("convert").disabled=true;
+    setStatus("MIDIを読み込めませんでした。標準MIDIファイルか確認してください。",true);
+    console.error(err);
+  }
+});
+
+const instrumentSettings = {
+  guitar:{name:"Guitar TAB", strings:[{name:"e",midi:64},{name:"B",midi:59},{name:"G",midi:55},{name:"D",midi:50},{name:"A",midi:45},{name:"E",midi:40}]},
+  bass:{name:"Bass TAB", strings:[{name:"G",midi:43},{name:"D",midi:38},{name:"A",midi:33},{name:"E",midi:28}]}
+};
+
+function getMaxFret(){
+  const raw=$("maxFret").value;
+  const n=parseInt(raw.replace(/\D/g,""),10);
+  return Number.isFinite(n)?n:18;
+}
+function candidatesFor(note,strings,maxFret){
+  const list=[];
+  strings.forEach((s,stringIndex)=>{
+    const fret=note-s.midi;
+    if(fret>=0 && fret<=maxFret) list.push({stringIndex,fret});
+  });
+  return list;
+}
+
+// Score a complete chord shape, not just each note independently.
+// This is a practical heuristic: it estimates hand comfort, not an exact fingering.
+function scoreChordShape(chosen){
+  const fretted=chosen.filter(x=>x.fret>0);
+  const frets=fretted.map(x=>x.fret);
+  const distinctFrets=[...new Set(frets)].sort((a,b)=>a-b);
+  const low=frets.length?Math.min(...frets):0;
+  const high=frets.length?Math.max(...frets):0;
+  const center=frets.length?frets.reduce((a,b)=>a+b,0)/frets.length:7;
+  const span=high-low;
+
+  let estimatedFingers=distinctFrets.length;
+  const byFret=new Map();
+  for(const item of fretted){
+    if(!byFret.has(item.fret)) byFret.set(item.fret,[]);
+    byFret.get(item.fret).push(item.stringIndex);
+  }
+  let barreCredit=0;
+  for(const indexes of byFret.values()){
+    const unique=[...new Set(indexes)].sort((a,b)=>a-b);
+    let longestRun=1,run=1;
+    for(let i=1;i<unique.length;i++){
+      if(unique[i]===unique[i-1]+1){run++;longestRun=Math.max(longestRun,run);}
+      else run=1;
+    }
+    if(longestRun>=2) barreCredit+=Math.min(.65,(longestRun-1)*.3);
+  }
+  estimatedFingers=Math.max(0,estimatedFingers-barreCredit);
+
+  const stretchPenalty=span<=3?span*1.8:5.4+(span-3)*(span-3)*2.4;
+  const sortedFrets=[...frets].sort((a,b)=>a-b);
+  let gapPenalty=0;
+  for(let i=1;i<sortedFrets.length;i++){
+    const gap=sortedFrets[i]-sortedFrets[i-1];
+    if(gap>2) gapPenalty+=(gap-2)*1.1;
+  }
+  const byPitch=[...chosen].sort((a,b)=>a.note.midi-b.note.midi);
+  let crossingPenalty=0;
+  for(let i=1;i<byPitch.length;i++){
+    if(byPitch[i].stringIndex>=byPitch[i-1].stringIndex) crossingPenalty+=8;
+  }
+
+  // 5〜9フレット、特に7フレット近辺を基準にする。
+  // 低フレットは一律禁止せず、音域・運指上必要な場合に選択可能。
+  const positionPenalty=Math.abs(center-7)*1.15;
+  const lowFretPenalty=chosen.reduce((sum,x)=>sum+(x.fret>0&&x.fret<5?(5-x.fret)*2.8:0),0);
+  const highFretPenalty=chosen.reduce((sum,x)=>sum+(x.fret>12?(x.fret-12)*.45:0),0);
+  const openStringBonus=chosen.filter(x=>x.fret===0).length*.35;
+
+  // パワーコード（ルート＋完全5度）とオクターブフォームを評価。
+  let powerBonus=0,octaveBonus=0;
+  for(let i=0;i<chosen.length;i++){
+    for(let j=i+1;j<chosen.length;j++){
+      const a=chosen[i],b=chosen[j];
+      const interval=Math.abs(a.note.midi-b.note.midi);
+      const stringGap=Math.abs(a.stringIndex-b.stringIndex);
+      const fretGap=Math.abs(a.fret-b.fret);
+      if(interval%12===7 || interval%12===5){
+        if(stringGap===1 && fretGap<=2) powerBonus=Math.max(powerBonus,3.8);
+        else if(stringGap===1) powerBonus=Math.max(powerBonus,1.8);
+      }
+      if(interval===12 && (stringGap===2||stringGap===3) && fretGap>=1 && fretGap<=4){
+        octaveBonus=Math.max(octaveBonus,4.8);
+      }
+    }
+  }
+  // 3音パワーコード（ルート・5度・オクターブ）は追加で優遇。
+  // ギターでは定番の E/A/D 弦フォーム（ルート、+2、+2）と
+  // A/D/G 弦フォームを強く優先し、例: E弦8・A弦10・D弦10。
+  const pcs=new Set(chosen.map(x=>((x.note.midi%12)+12)%12));
+  if(pcs.size>=2){
+    const hasFifth=[...pcs].some(pc=>pcs.has((pc+7)%12)||pcs.has((pc+5)%12));
+    const hasOctave=chosen.some(a=>chosen.some(b=>b!==a&&Math.abs(a.note.midi-b.note.midi)===12));
+    if(hasFifth&&hasOctave) powerBonus+=2.5;
+  }
+  if(strings.length===6 && chosen.length>=3){
+    const ordered=[...chosen].sort((a,b)=>a.note.midi-b.note.midi);
+    for(let i=0;i<ordered.length;i++){
+      const root=ordered[i];
+      const fifth=ordered.find(x=>x.note.midi===root.note.midi+7);
+      const octave=ordered.find(x=>x.note.midi===root.note.midi+12);
+      if(!fifth||!octave)continue;
+      const isClassicShape=(
+        (root.stringIndex===5&&fifth.stringIndex===4&&octave.stringIndex===3) ||
+        (root.stringIndex===4&&fifth.stringIndex===3&&octave.stringIndex===2)
+      );
+      if(isClassicShape&&fifth.fret===root.fret+2&&octave.fret===root.fret+2){
+        powerBonus+=14;
+        break;
+      }
+    }
+  }
+
+  // 非単音では、パワーコード形またはバレーで押さえやすい形を優先する。
+  // 音程・音数は変更せず、候補の弦配置とフレット配置だけを評価する。
+  let barreBonus=0;
+  if(chosen.length>=3){
+    const sameFretGroups=new Map();
+    for(const x of fretted){
+      if(!sameFretGroups.has(x.fret))sameFretGroups.set(x.fret,[]);
+      sameFretGroups.get(x.fret).push(x.stringIndex);
+    }
+    for(const indexes of sameFretGroups.values()){
+      const uniq=[...new Set(indexes)].sort((a,b)=>a-b);
+      let run=1,bestRun=1;
+      for(let i=1;i<uniq.length;i++){run=uniq[i]===uniq[i-1]+1?run+1:1;bestRun=Math.max(bestRun,run);}
+      if(bestRun>=2)barreBonus=Math.max(barreBonus,Math.min(8,(bestRun-1)*3));
+    }
+    if(span<=3)barreBonus+=2.5;
+  }
+  if(chosen.length>=2 && powerBonus===0 && octaveBonus===0){
+    // 一般的なコードも、隣接弦にまとまり、指の移動が少ない形を加点。
+    const indexes=chosen.map(x=>x.stringIndex).sort((a,b)=>a-b);
+    const adjacent=indexes.every((v,i)=>i===0||v-indexes[i-1]<=2);
+    if(adjacent&&span<=4)barreBonus+=2;
+  }
+  const chordFormBonus=chosen.length>1?(powerBonus+octaveBonus+barreBonus):0;
+  const score=stretchPenalty+estimatedFingers*2.2+gapPenalty+crossingPenalty+
+    positionPenalty+lowFretPenalty+highFretPenalty-openStringBonus-chordFormBonus;
+  return {score,center,span,estimatedFingers};
+}
+
+function chordCandidates(notes,strings,maxFret){
+  const sorted=[...notes].sort((a,b)=>a.midi-b.midi);
+  const candidates=[];
+  let visited=0;
+  function walk(i,used,chosen){
+    if(visited>=3500)return;
+    if(i===sorted.length){
+      visited++;
+      const shape=scoreChordShape(chosen);
+      candidates.push({score:shape.score,chosen:[...chosen],center:shape.center});
+      return;
+    }
+    const opts=candidatesFor(sorted[i].midi,strings,maxFret)
+      .filter(c=>!used.has(c.stringIndex))
+      .sort((a,b)=>Math.abs(a.fret-7)-Math.abs(b.fret-7));
+    for(const c of opts){
+      used.add(c.stringIndex);chosen.push({...c,note:sorted[i]});
+      walk(i+1,used,chosen);
+      chosen.pop();used.delete(c.stringIndex);
+      if(visited>=3500)break;
+    }
+  }
+  walk(0,new Set(),[]);
+  return candidates.sort((a,b)=>a.score-b.score).slice(0,24);
+}
+
+// フレーズ全体をビームサーチし、直前のポジションも含めて運指を選ぶ。
+function assignSequence(groups,strings,maxFret){
+  const beamWidth=18;
+  let beam=[{cost:0,position:null,results:[]}];
+  let missed=0,noteCount=0;
+  for(const group of groups){
+    noteCount+=group.notes.length;
+    const candidates=chordCandidates(group.notes,strings,maxFret);
+    if(!candidates.length){
+      missed+=group.notes.length;
+      beam=beam.map(state=>({...state,results:[...state.results,{time:group.time,ticks:group.ticks,assigned:[],missed:group.notes}]}));
+      continue;
+    }
+    const next=[];
+    for(const state of beam){
+      for(const candidate of candidates){
+        const movement=state.position===null?0:Math.abs(candidate.center-state.position);
+        const transition=movement*1.9+(movement>4?(movement-4)*1.8:0);
+        next.push({
+          cost:state.cost+candidate.score+transition,
+          position:candidate.center,
+          results:[...state.results,{time:group.time,ticks:group.ticks,assigned:candidate.chosen,missed:[]}]
+        });
+      }
+    }
+    next.sort((a,b)=>a.cost-b.cost);
+    beam=next.slice(0,beamWidth);
+  }
+  const best=beam.sort((a,b)=>a.cost-b.cost)[0];
+  return {events:best?.results||[],missed,noteCount};
+}
+
+function groupNotes(notes){
+  const sorted=[...notes].sort((a,b)=>(a.ticks??a.time*960)-(b.ticks??b.time*960)||a.midi-b.midi);
+  const groups=[];
+  for(const note of sorted){
+    const tick=note.ticks??Math.round(note.time*960);
+    let group=groups[groups.length-1];
+    if(!group||group.ticks!==tick){
+      group={ticks:tick,time:note.time,notes:[]};groups.push(group);
+    }
+    group.notes.push(note);
+  }
+  return groups;
+}
+
+function getMeasureRanges(midiData,maxTick){
+  const ppq=midiData.header.ppq||480;
+  const signatures=(midiData.header.timeSignatures||[])
+    .map(x=>({ticks:x.ticks||0,numerator:x.timeSignature?.[0]||4,denominator:x.timeSignature?.[1]||4}))
+    .sort((a,b)=>a.ticks-b.ticks);
+  if(!signatures.length||signatures[0].ticks!==0)signatures.unshift({ticks:0,numerator:4,denominator:4});
+  const ranges=[];
+  let tick=0,guard=0;
+  while(tick<Math.max(maxTick,1)&&guard++<10000){
+    let sig=signatures[0];
+    for(const candidate of signatures){if(candidate.ticks<=tick)sig=candidate;else break;}
+    const nextChange=signatures.find(x=>x.ticks>tick)?.ticks??Infinity;
+    const barTicks=ppq*4*sig.numerator/sig.denominator;
+    const end=Math.min(tick+barTicks,nextChange);
+    if(!(end>tick))break;
+    ranges.push({start:tick,end,numerator:sig.numerator,denominator:sig.denominator});
+    tick=end;
+  }
+  if(!ranges.length)ranges.push({start:0,end:ppq*4,numerator:4,denominator:4});
+  return ranges;
+}
+
+function formatTime(seconds){
+  const m=Math.floor(seconds/60),s=(seconds%60).toFixed(1).padStart(4,"0");
+  return `${m}:${s}`;
+}
+function renderTab(groups,strings,instrumentName,trackName,maxFret,midiData){
+  const maxTick=Math.max(midiData.durationTicks||0,...groups.map(g=>g.ticks||0));
+  const ranges=getMeasureRanges(midiData,maxTick);
+  const assigned=assignSequence(groups,strings,maxFret);
+  const bars=ranges.map((range,index)=>({number:index+1,range,events:[]}));
+  for(const event of assigned.events){
+    let index=bars.findIndex((bar,i)=>event.ticks>=bar.range.start&&(event.ticks<bar.range.end||(i===bars.length-1&&event.ticks<=bar.range.end)));
+    if(index<0)index=bars.length-1;
+    bars[index].events.push(event);
+  }
+  const blocks=[];
+  for(let offset=0;offset<bars.length;offset+=4){
+    const chunk=bars.slice(offset,offset+4);
+    const first=chunk[0].number,last=chunk[chunk.length-1].number;
+    const lines=[`小節 ${first}–${last}`];
+    for(let stringIndex=0;stringIndex<strings.length;stringIndex++){
+      const segments=chunk.map(bar=>{
+        const events=bar.events;
+        if(!events.length)return "----";
+        return events.map(event=>{
+          const found=event.assigned.find(a=>a.stringIndex===stringIndex);
+          return found?String(found.fret).padStart(2,"-").padEnd(4,"-").slice(0,4):"----";
+        }).join("");
+      });
+      lines.push(`${strings[stringIndex].name.padStart(2)}|${segments.join("|")}|`);
+    }
+    blocks.push(lines.join("\n"));
+  }
+  const tempos=midiData.header.tempos||[];
+  const tempo=tempos.length?`${Math.round(tempos[0].bpm)} BPM`:"テンポ情報なし";
+  const ts=(midiData.header.timeSignatures||[])[0]?.timeSignature;
+  const meter=ts?`${ts[0]}/${ts[1]}`:"4/4（既定）";
+  const header=`${instrumentName}  |  ${trackName}\n拍子：${meter}  |  ${tempo}\n時間：${groups.length?formatTime(groups[0].time):"—"} ～ ${groups.length?formatTime(groups[groups.length-1].time):"—"}\n\n`;
+  const legend=`\n\n各ブロックは4小節単位です。小節内は発音タイミング順、空の小節は「----」で表示します。`;
+  return {text:header+blocks.join("\n\n")+legend,header,bars,events:assigned.events,missed:assigned.missed,noteCount:assigned.noteCount,barCount:bars.length};
+}
+
+
+function renderResult(result){
+  const wrap=document.createElement("div");wrap.className="tabwrap";
+  const heading=document.createElement("pre");heading.textContent=result.header;wrap.appendChild(heading);
+  for(let offset=0;offset<result.bars.length;offset+=4){
+    const chunk=result.bars.slice(offset,offset+4);
+    const section=document.createElement("section");section.className="tab-block";
+    const title=document.createElement("pre");
+    title.textContent=`小節 ${chunk[0].number}–${chunk[chunk.length-1].number}`;
+    section.appendChild(title);
+    const grid=document.createElement("div");grid.className="tab-grid";
+    const chunkEvents=chunk.flatMap(bar=>bar.events);
+    const rowEvents=[];
+    chunk.forEach(bar=>{
+      if(bar.events.length) rowEvents.push(...bar.events.map(ev=>({event:ev,barNumber:bar.number})));
+      else rowEvents.push({event:null,barNumber:bar.number});
+    });
+    activeSetting.strings.forEach((st,stringIndex)=>{
+      const row=document.createElement("div");row.className="tab-row";
+      const label=document.createElement("span");label.className="tab-string";label.textContent=`${st.name}|`;row.appendChild(label);
+      chunk.forEach((bar,barOffset)=>{
+        if(!bar.events.length){
+          const blank=document.createElement("span");blank.className="tab-note empty-note";
+          blank.textContent="----";blank.title=`${bar.number}小節（音符なし）`;row.appendChild(blank);
+        }else{
+          bar.events.forEach(ev=>{
+            const eventIndex=result.events.indexOf(ev);
+            const foundIndex=ev.assigned.findIndex(a=>a.stringIndex===stringIndex);
+            const found=foundIndex>=0?ev.assigned[foundIndex]:null;
+            const cell=document.createElement("span");
+            cell.className=`tab-note ${found?"":"empty-note"} event-${eventIndex}`;
+            cell.textContent=found?String(found.fret).padStart(2,"-").padEnd(4,"-").slice(0,4):"----";
+            cell.title=found?`${ev.time.toFixed(3)}秒 / ${found.note.midi} MIDI / ${st.name}弦 ${found.fret}F（タップして編集）`:`${ev.time.toFixed(3)}秒 / この弦に音符なし`;
+            cell.dataset.event=String(eventIndex);
+            if(found)cell.dataset.note=String(foundIndex);
+            cell.addEventListener("click",()=>{
+              if(eventIndex<0)return;
+              $("editor").style.display="block";
+              $("editEvent").value=String(eventIndex);updateEditNotes();
+              if(found){$("editNote").value=String(foundIndex);updateEditFrets();}
+              $("editStatus").textContent="選択した発音位置を編集中です。弦・フレットを選んで変更できます。";
+              $("editor").scrollIntoView({behavior:"smooth",block:"nearest"});
+            });
+            row.appendChild(cell);
+          });
+        }
+        if(barOffset<chunk.length-1){
+          const sep=document.createElement("span");sep.className="tab-bar-sep";sep.textContent="|";row.appendChild(sep);
+        }
+      });
+      grid.appendChild(row);
+    });
+    section.appendChild(grid);wrap.appendChild(section);
+  }
+  $("tabOutput").className="";$("tabOutput").replaceChildren(wrap);
+}
+function populateEditor(){
+  if(!lastResult||!activeSetting)return;
+  const evSel=$("editEvent"),noteSel=$("editNote");
+  evSel.innerHTML="";
+  lastResult.events.forEach((ev,i)=>{
+    const o=document.createElement("option");o.value=String(i);
+    o.textContent=`${i+1}. ${formatTime(ev.time)}（${ev.assigned.length}音）`;evSel.appendChild(o);
+  });
+  updateEditNotes();
+  $("editor").style.display="block";
+}
+function updateEditNotes(){
+  const ei=Number($("editEvent").value)||0,ev=lastResult?.events[ei];
+  const sel=$("editNote");sel.innerHTML="";
+  if(!ev)return;
+  ev.assigned.forEach((a,i)=>{
+    const o=document.createElement("option");o.value=String(i);
+    o.textContent=`${a.note.name||("MIDI "+a.note.midi)} / ${a.note.midi} / ${activeSetting.strings[a.stringIndex].name}弦 ${a.fret}F`;
+    sel.appendChild(o);
+  });
+  populateEditStrings();
+}
+function populateEditStrings(){
+  const ei=Number($("editEvent").value)||0,ni=Number($("editNote").value)||0;
+  const ev=lastResult?.events[ei],a=ev?.assigned[ni];if(!a)return;
+  const stringSel=$("editString");stringSel.innerHTML="";
+  activeSetting.strings.forEach((st,i)=>{
+    const fret=a.note.midi-st.midi;
+    if(fret>=0&&fret<=getMaxFret()){
+      const o=document.createElement("option");o.value=String(i);o.textContent=`${st.name}弦（${fret}F）`;stringSel.appendChild(o);
+    }
+  });
+  if([...stringSel.options].some(o=>Number(o.value)===a.stringIndex))stringSel.value=String(a.stringIndex);
+  updateEditFrets();
+}
+function updateEditFrets(){
+  const ei=Number($("editEvent").value)||0,ni=Number($("editNote").value)||0;
+  const ev=lastResult?.events[ei],a=ev?.assigned[ni];if(!a)return;
+  const stringIndex=Number($("editString").value);
+  const fret=a.note.midi-activeSetting.strings[stringIndex].midi;
+  $("editFret").innerHTML="";
+  const fo=document.createElement("option");fo.value=String(fret);fo.textContent=`${fret}フレット`;
+  $("editFret").appendChild(fo);
+}
+function applyManualEdit(){
+  const ei=Number($("editEvent").value),ni=Number($("editNote").value);
+  const ev=lastResult.events[ei],a=ev?.assigned[ni];if(!a)return;
+  const stringIndex=Number($("editString").value);
+  if(ev.assigned.some((x,i)=>i!==ni&&x.stringIndex===stringIndex)){
+    $("editStatus").textContent="同じタイミングで同じ弦は重複して使えません。";return;
+  }
+  const fret=a.note.midi-activeSetting.strings[stringIndex].midi;
+  if(fret<0||fret>getMaxFret())return;
+  a.stringIndex=stringIndex;a.fret=fret;
+  updateEditNotes();$("editNote").value=String(ni);updateEditFrets();
+  renderResult(lastResult);
+  $("editStatus").textContent="変更しました。元のMIDI音程は維持されています。";
+}
+function makePluckVoice(midi,start,duration){
+  const freq=440*Math.pow(2,(midi-69)/12);
+  const osc=audioContext.createOscillator(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
+  const isBass=$("instrument").value==="bass";
+  osc.type=isBass?"triangle":"sawtooth";
+  osc.frequency.setValueAtTime(freq,start);
+  filter.type="lowpass";filter.frequency.setValueAtTime(isBass?1100:2600,start);
+  filter.Q.setValueAtTime(.7,start);
+  const peak=isBass?.22:.14;
+  gain.gain.setValueAtTime(.0001,start);
+  gain.gain.exponentialRampToValueAtTime(peak,start+.008);
+  const decay=Math.min(Math.max(duration*.55,.09),isBass?.55:.38);
+  gain.gain.exponentialRampToValueAtTime(peak*.28,start+decay);
+  gain.gain.setValueAtTime(peak*.28,Math.max(start+decay,start+duration-.035));
+  gain.gain.exponentialRampToValueAtTime(.0001,start+duration+.025);
+  osc.connect(filter);filter.connect(gain);gain.connect(audioContext.destination);
+  osc.start(start);osc.stop(start+duration+.04);
+  playbackNodes.push(osc);
+}
+async function playTrack(){
+  if(!midiData||!lastResult)return;
+  stopPlayback();
+  const Ctx=window.AudioContext||window.webkitAudioContext;
+  if(!Ctx){setStatus("このブラウザではWeb Audio APIを利用できません。",true);return;}
+  audioContext=audioContext||new Ctx();
+  await audioContext.resume();
+  const events=lastResult.events.filter(ev=>ev.assigned.length);
+  if(!events.length){setStatus("再生できる音符がありません。",true);return;}
+  const base=audioContext.currentTime+.12;
+  playbackStartTime=base;
+  playbackEventSchedule=events.map(ev=>({
+    time:ev.time,
+    end:Math.max(...ev.assigned.map(a=>a.note.duration||.2)),
+    eventIndex:lastResult.events.indexOf(ev)
+  }));
+  playbackEndTime=base+Math.max(...playbackEventSchedule.map(x=>x.time+x.end));
+  events.forEach(ev=>{
+    ev.assigned.forEach(a=>makePluckVoice(a.note.midi,base+ev.time,Math.max(.07,a.note.duration||.2)));
+  });
+  $("play").disabled=true;$("stop").disabled=false;
+  $("playheadStatus").style.display="block";
+  setStatus("TAB譜と同期して演奏しています。");
+  const tick=()=>{
+    if(!audioContext||$("stop").disabled)return;
+    const elapsed=audioContext.currentTime-playbackStartTime;
+    document.querySelectorAll(".tab-note.playing").forEach(el=>el.classList.remove("playing"));
+    let active=null;
+    playbackEventSchedule.forEach(item=>{
+      if(elapsed>=item.time&&elapsed<=item.time+Math.min(item.end,.35)){
+        active=item;
+        document.querySelectorAll(`.event-${item.eventIndex}`).forEach(el=>el.classList.add("playing"));
+      }
+    });
+    $("playheadStatus").textContent=`再生位置：${formatTime(Math.max(0,elapsed))}`;
+    if(audioContext.currentTime<playbackEndTime+.08){
+      playbackFrame=requestAnimationFrame(tick);
+    }else stopPlayback();
+  };
+  playbackFrame=requestAnimationFrame(tick);
+}
+function stopPlayback(){
+  playbackNodes.forEach(n=>{try{n.stop()}catch(e){}});
+  playbackNodes=[];
+  if(playbackTimer)clearTimeout(playbackTimer);
+  playbackTimer=null;
+  if(playbackFrame!==null)cancelAnimationFrame(playbackFrame);
+  playbackFrame=null;
+  document.querySelectorAll(".tab-note.playing").forEach(el=>el.classList.remove("playing"));
+  $("playheadStatus").style.display="none";
+  $("play").disabled=!lastResult;$("stop").disabled=true;
+}
+
+
+$("convert").addEventListener("click",()=>{
+  if(!midiData)return;
+  const trackIndex=Number($("track").value),track=midiData.tracks[trackIndex];
+  if(!track||!track.notes.length){setStatus("このトラックには音符がありません。",true);return;}
+  const type=$("instrument").value;activeSetting=instrumentSettings[type];
+  const maxFret=getMaxFret(),groups=groupNotes(track.notes);
+  const result=renderTab(groups,activeSetting.strings,activeSetting.name,track.name||`トラック ${trackIndex+1}`,maxFret,midiData);
+  lastResult=result;
+  renderResult(result);populateEditor();
+  $("tabMeta").textContent=`${activeSetting.name} · ${track.notes.length}音 · ${groups.length}発音タイミング`;
+  $("noteCount").textContent=result.noteCount;$("barCount").textContent=result.barCount;
+  $("missCount").textContent=result.missed;$("stats").style.display="grid";
+  $("print").disabled=false;$("play").disabled=false;
+  setStatus(result.missed?`変換完了。一部${result.missed}音は指定範囲外です。`:"変換が完了しました！");
+});
+$("editEvent").addEventListener("change",updateEditNotes);
+$("editNote").addEventListener("change",populateEditStrings);
+$("editString").addEventListener("change",updateEditFrets);
+$("applyEdit").addEventListener("click",applyManualEdit);
+$("resetEdit").addEventListener("click",()=>{
+  if(!midiData)return;
+  $("convert").click();$("editStatus").textContent="自動配置に戻しました。";
+});
+$("play").addEventListener("click",playTrack);
+$("stop").addEventListener("click",stopPlayback);
+$("print").addEventListener("click",()=>window.print());
+$("track").addEventListener("change",()=>{$("print").disabled=true;stopPlayback();});
+$("instrument").addEventListener("change",()=>{$("print").disabled=true;stopPlayback();});
+</script>
+</body>
+</html>
